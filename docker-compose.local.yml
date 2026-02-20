@@ -1,0 +1,65 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: akin-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=akin_admin
+      - RABBITMQ_DEFAULT_PASS=akin_local_pass
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - default-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: akin-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --save 60 1 --loglevel warning
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+    - default-network
+
+  fastapi:
+    build:
+      context: .
+      dockerfile: src/Dockerfile
+    container_name: akin-fastapi
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.local
+    volumes:
+      - .:/app
+    working_dir: /app/src
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - default-network
+
+volumes:
+  rabbitmq-data:
+  redis_data:
+
+networks:
+  default-network:
+    driver: bridge
